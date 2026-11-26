@@ -161,6 +161,12 @@ try {
   check("Лизе и админу пришло «Новая оплата» (по одному разу)", paidMsgs.length === 2 && paidMsgs.map((c) => c.params.chat_id).sort().join() === "900,901" && /ТЕСТ/.test(paidMsgs[0].params.text), paidMsgs.map((c) => c.params));
   r = await webhook(ev);
   check("повтор того же события игнорируется", r.data.duplicate === true, r);
+  clear();
+  r = await webhook({ id: "evt_nosite", type: "checkout.session.completed", data: { object: {
+    id: "cs_live_nositeXXXXXXXXXXXX", payment_status: "paid", amount_total: 999, currency: "eur", metadata: {}, customer_details: { email: "x@example.com" }
+  } } });
+  check("оплата без курса в metadata (Payment Link) → 200, не 500", r.status === 200 && r.data.ok, r);
+  check("админам пришло «Оплата не через сайт»", calls.some((c) => c.tg === "sendMessage" && /не через сайт/.test(c.params.text)));
 
   // Вступление в канал
   r = await tgHook({ chat_member: {} }, "wrong");

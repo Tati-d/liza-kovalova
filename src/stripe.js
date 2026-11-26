@@ -148,6 +148,14 @@ export async function stripeWebhook(request, env) {
     switch (event.type) {
       case "checkout.session.completed":
       case "checkout.session.async_payment_succeeded":
+        // Оплата не с сайта (Payment Link, счёт из Dashboard) приходит без metadata.program:
+        // доступ выдать некуда, но это не ошибка сервера — отвечаем 200, иначе Stripe будет
+        // повторять событие три дня, а потом отключит вебхук.
+        if (obj.payment_status === "paid" && !findProgram(obj.metadata?.program)) {
+          const amount = `${(obj.amount_total / 100).toFixed(2).replace(".", ",")} ${String(obj.currency).toUpperCase()}`;
+          await notifyAdmins(env, `⚠️ Оплата не через сайт (без курса в metadata), доступ не выдан\nСумма: ${amount}\nEmail: ${obj.customer_details?.email || "—"}\nStripe: ${obj.id}`);
+          break;
+        }
         await recordPaidSession(env, obj);
         break;
       case "charge.refunded":
