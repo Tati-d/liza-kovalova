@@ -114,6 +114,8 @@ export async function getAccess(request, env) {
       return json({ error: "not_found" }, 404);
     }
     if (session.payment_status !== "paid") return json({ status: "pending" }, 202);
+    // Сессия из другой системы того же аккаунта Stripe (бронирование) — не наш заказ
+    if (!findProgram(session.metadata?.program)) return json({ error: "not_found" }, 404);
     order = await recordPaidSession(env, session);
   }
   if (order.status === "revoked") return json({ status: "revoked" }, 403);
@@ -148,12 +150,11 @@ export async function stripeWebhook(request, env) {
     switch (event.type) {
       case "checkout.session.completed":
       case "checkout.session.async_payment_succeeded":
-        // Оплата не с сайта (Payment Link, счёт из Dashboard) приходит без metadata.program:
-        // доступ выдать некуда, но это не ошибка сервера — отвечаем 200, иначе Stripe будет
-        // повторять событие три дня, а потом отключит вебхук.
-        if (obj.payment_status === "paid" && !findProgram(obj.metadata?.program)) {
-          const amount = `${(obj.amount_total / 100).toFixed(2).replace(".", ",")} ${String(obj.currency).toUpperCase()}`;
-          await notifyAdmins(env, `⚠️ Оплата не через сайт (без курса в metadata), доступ не выдан\nСумма: ${amount}\nEmail: ${obj.customer_details?.email || "—"}\nStripe: ${obj.id}`);
+        // Аккаунт Stripe общий с бронированием тренировок в студии: Stripe шлёт на наш вебхук
+        // все оплаты аккаунта. Чужие сессии (без metadata.program) не наши — пропускаем молча
+        // и отвечаем 200, иначе Stripe повторяет событие три дня и отключает вебхук.
+        if (!findProgram(obj.metadata?.program)) {
+          console.log(`stripe: session ${obj.id} without program metadata (not from the site), ignored`);
           break;
         }
         await recordPaidSession(env, obj);

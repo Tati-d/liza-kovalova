@@ -165,8 +165,10 @@ try {
   r = await webhook({ id: "evt_nosite", type: "checkout.session.completed", data: { object: {
     id: "cs_live_nositeXXXXXXXXXXXX", payment_status: "paid", amount_total: 999, currency: "eur", metadata: {}, customer_details: { email: "x@example.com" }
   } } });
-  check("оплата без курса в metadata (Payment Link) → 200, не 500", r.status === 200 && r.data.ok, r);
-  check("админам пришло «Оплата не через сайт»", calls.some((c) => c.tg === "sendMessage" && /не через сайт/.test(c.params.text)));
+  check("чужая оплата аккаунта (бронирование, без курса в metadata) → 200, не 500", r.status === 200 && r.data.ok, r);
+  check("чужая оплата пропускается молча: ни заказа, ни уведомлений", !calls.some((c) => c.tg === "sendMessage"), calls);
+  r = await api("/api/access?session_id=cs_live_nositeXXXXXXXXXXXX");
+  check("по чужой сессии доступ не выдаётся", r.status !== 200 || !r.data.link, r);
 
   // Вступление в канал
   r = await tgHook({ chat_member: {} }, "wrong");
