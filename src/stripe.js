@@ -1,4 +1,4 @@
-import { CURRENCY, findProgram } from "../public/programs.js";
+import { CURRENCY, findProgram, findBundle, findOffer } from "../public/programs.js";
 import { I18N } from "../public/i18n.js";
 import { now, hmac, toHex, safeEqual, json } from "./util.js";
 import { inviteFor, revokeAccess, notifyAdmins } from "./telegram.js";
@@ -35,12 +35,13 @@ export async function createCheckout(request, env) {
   if (!env.STRIPE_SECRET_KEY) return json({ demo: true });
 
   const body = await request.json().catch(() => ({}));
-  const program = findProgram(body.program);
-  // Курсы без цены (персональные тренировки) не продаются через сайт
+  // Курс или набор акции. Курсы без цены (персональные тренировки) не продаются через сайт
+  const program = findOffer(body.program);
   if (!program || !program.price) return json({ error: "unknown_program" }, 400);
+  const bundle = findBundle(program.id);
   const lang = body.lang === "uk" ? "uk" : "ru";
   const T = I18N[lang];
-  const P = T.programs[program.id];
+  const P = bundle ? T.bundles[program.id] : T.programs[program.id];
   const utm = typeof body.utm === "object" && body.utm ? body.utm : {};
   const clip = (v) => (typeof v === "string" ? v.slice(0, 100) : undefined);
   const metadata = {
@@ -60,41 +61,61 @@ export async function createCheckout(request, env) {
       price_data: {
         currency: CURRENCY,
         unit_amount: program.price,
-        product_data: { name: [P.title, P.tag].filter(Boolean).join(" — "), description: T.stripeDescription }
+        product_data: bundle
+          ? { name: `${T.saleTitle} ${P.title}`, description: P.stripeDescription }
+          : { name: [P.title, P.tag].filter(Boolean).join(" — "), description: T.stripeDescription }
       }
     }],
     billing_address_collection: "auto",
     success_url: `${env.APP_URL}/success?session_id={CHECKOUT_SESSION_ID}`,
-    cancel_url: `${env.APP_URL}/p/${program.id}`,
+    cancel_url: bundle ? `${env.APP_URL}/#holiday` : `${env.APP_URL}/p/${program.id}`,
     metadata,
     payment_intent_data: { metadata }
   });
   return json({ url: session.url });
 }
 
+// Заказы одной оплаты: у курса — один заказ с id сессии, у набора — по заказу на курс ("<id>:<курс>")
+async function ordersOfSession(env, sessionId) {
+  const { results } = await env.DB.prepare("SELECT * FROM orders WHERE id = ? OR (id > ? AND id < ?)")
+    .bind(sessionId, `${sessionId}:`, `${sessionId};`).all();
+  const order = (o) => findBundle(o.bundle)?.includes.indexOf(o.program) ?? 0;
+  return results.sort((a, b) => order(a) - order(b));
+}
+
 // Сохраняет оплаченную сессию в заказы. Идемпотентно: повторный вызов ничего не меняет.
+// Возвращает заказы этой оплаты (у набора — по одному на каждый курс).
 export async function recordPaidSession(env, session) {
   if (session.payment_status !== "paid") return null;
-  const program = findProgram(session.metadata?.program);
-  if (!program) throw new Error(`session ${session.id} without known program`);
-  const res = await env.DB.prepare(
-    `INSERT INTO orders (id, program, lang, amount, currency, email, payment_intent, status, access_until, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, 'paid', ?, ?) ON CONFLICT(id) DO NOTHING`
-  ).bind(
-    session.id, program.id, session.metadata?.lang === "uk" ? "uk" : "ru",
+  const offer = findOffer(session.metadata?.program);
+  if (!offer) throw new Error(`session ${session.id} without known program`);
+  const bundle = findBundle(offer.id);
+  const courses = bundle ? bundle.includes.map(findProgram) : [offer];
+  const created = session.created || now();
+  const insert = `INSERT INTO orders (id, program, bundle, lang, amount, currency, email, payment_intent, status, access_until, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'paid', ?, ?) ON CONFLICT(id) DO NOTHING`;
+  // Все заказы набора записываются одной транзакцией
+  const results = await env.DB.batch(courses.map((p) => env.DB.prepare(insert).bind(
+    bundle ? `${session.id}:${p.id}` : session.id, p.id, bundle?.id ?? null,
+    session.metadata?.lang === "uk" ? "uk" : "ru",
     session.amount_total, session.currency, session.customer_details?.email || null,
     typeof session.payment_intent === "string" ? session.payment_intent : session.payment_intent?.id || null,
-    program.accessDays ? (session.created || now()) + program.accessDays * 86400 : null,
+    p.accessDays ? created + p.accessDays * 86400 : null,
     now()
-  ).run();
-  const order = await env.DB.prepare("SELECT * FROM orders WHERE id = ?").bind(session.id).first();
-  // Уведомляем один раз — когда заказ только что записан (вебхук и страница успеха могут прийти оба)
-  if (res.meta.changes) {
+  )));
+  const orders = await ordersOfSession(env, session.id);
+  // Уведомляем один раз — когда заказы только что записаны (вебхук и страница успеха могут прийти оба)
+  if (results.some((r) => r.meta.changes)) {
+    const order = orders[0];
     const amount = `${(order.amount / 100).toFixed(2).replace(".", ",")} ${String(order.currency).toUpperCase()}`;
     const test = String(order.id).startsWith("cs_test_") ? " · ТЕСТ" : "";
-    await notifyAdmins(env, `💳 Новая оплата${test}\nКурс: ${I18N.ru.programs[order.program].title}\nСумма: ${amount}\nEmail: ${order.email || "—"}`);
+    const what = bundle
+      ? `Набор: ${I18N.ru.saleTitle} ${I18N.ru.bundles[bundle.id].title}\nКурсы: ${courses.map((p) => I18N.ru.programs[p.id].title).join(", ")}` +
+        (bundle.personal ? `\n+ индивидуальная тренировка: покупатель напишет в WhatsApp, действует ${bundle.personalDays} дней` : "")
+      : `Курс: ${I18N.ru.programs[order.program].title}`;
+    await notifyAdmins(env, `💳 Новая оплата${test}\n${what}\nСумма: ${amount}\nEmail: ${order.email || "—"}`);
   }
-  return order;
+  return orders;
 }
 
 // GET /api/access?session_id=cs_... → персональная ссылка в канал для оплатившего.
@@ -105,8 +126,8 @@ export async function getAccess(request, env) {
   if (!/^cs_(test|live)_[A-Za-z0-9]{10,200}$/.test(id)) return json({ error: "bad_session" }, 400);
   if (!env.STRIPE_SECRET_KEY) return json({ error: "not_configured" }, 503);
 
-  let order = await env.DB.prepare("SELECT * FROM orders WHERE id = ?").bind(id).first();
-  if (!order) {
+  let orders = await ordersOfSession(env, id);
+  if (!orders.length) {
     let session;
     try {
       session = await stripe(env, "GET", `checkout/sessions/${id}`);
@@ -115,11 +136,19 @@ export async function getAccess(request, env) {
     }
     if (session.payment_status !== "paid") return json({ status: "pending" }, 202);
     // Сессия из другой системы того же аккаунта Stripe (бронирование) — не наш заказ
-    if (!findProgram(session.metadata?.program)) return json({ error: "not_found" }, 404);
-    order = await recordPaidSession(env, session);
+    if (!findOffer(session.metadata?.program)) return json({ error: "not_found" }, 404);
+    orders = await recordPaidSession(env, session);
   }
-  if (order.status === "revoked") return json({ status: "revoked" }, 403);
+  if (orders.every((o) => o.status === "revoked")) return json({ status: "revoked" }, 403);
 
+  // Набор: ссылка в канал на каждый курс
+  const bundle = findBundle(orders[0].bundle);
+  if (bundle) {
+    const items = [];
+    for (const o of orders) items.push({ program: o.program, ...(await inviteFor(env, o)) });
+    return json({ bundle: bundle.id, personal: !!bundle.personal, items });
+  }
+  const order = orders[0];
   return json({ program: order.program, ...(await inviteFor(env, order)) });
 }
 
@@ -153,7 +182,7 @@ export async function stripeWebhook(request, env) {
         // Аккаунт Stripe общий с бронированием тренировок в студии: Stripe шлёт на наш вебхук
         // все оплаты аккаунта. Чужие сессии (без metadata.program) не наши — пропускаем молча
         // и отвечаем 200, иначе Stripe повторяет событие три дня и отключает вебхук.
-        if (!findProgram(obj.metadata?.program)) {
+        if (!findOffer(obj.metadata?.program)) {
           console.log(`stripe: session ${obj.id} without program metadata (not from the site), ignored`);
           break;
         }
@@ -175,12 +204,21 @@ export async function stripeWebhook(request, env) {
   return json({ ok: true });
 }
 
+// Возврат или спор закрывает доступ ко всем курсам оплаты (у набора их несколько)
 async function revokeByPaymentIntent(env, paymentIntent) {
   if (!paymentIntent) return;
-  const order = await env.DB.prepare("SELECT * FROM orders WHERE payment_intent = ?").bind(paymentIntent).first();
-  if (!order || order.status === "revoked") return;
-  await env.DB.prepare("UPDATE orders SET status = 'revoked' WHERE id = ?").bind(order.id).run();
-  await revokeAccess(env, order);
+  const { results: orders } = await env.DB.prepare("SELECT * FROM orders WHERE payment_intent = ? AND status != 'revoked'")
+    .bind(paymentIntent).all();
+  if (!orders.length) return;
+  // Сначала помечаем все заказы, потом убираем из каналов: иначе соседний заказ набора
+  // в том же канале считался бы ещё действующим доступом
+  await env.DB.batch(orders.map((o) => env.DB.prepare("UPDATE orders SET status = 'revoked' WHERE id = ?").bind(o.id)));
+  for (const o of orders) await revokeAccess(env, o);
+  const order = orders[0];
   const test = String(order.id).startsWith("cs_test_") ? " · ТЕСТ" : "";
-  await notifyAdmins(env, `↩️ Возврат или спор по оплате${test}\nКурс: ${I18N.ru.programs[order.program].title}\nEmail: ${order.email || "—"}${order.tg_username ? `\n@${order.tg_username}` : ""}\nДоступ закрыт${order.tg_user_id ? ", участник удалён из группы" : ""}`);
+  const what = order.bundle
+    ? `Набор: ${I18N.ru.saleTitle} ${I18N.ru.bundles[order.bundle]?.title || order.bundle}\nКурсы: ${orders.map((o) => I18N.ru.programs[o.program].title).join(", ")}`
+    : `Курс: ${I18N.ru.programs[order.program].title}`;
+  const tg = orders.find((o) => o.tg_user_id);
+  await notifyAdmins(env, `↩️ Возврат или спор по оплате${test}\n${what}\nEmail: ${order.email || "—"}${tg?.tg_username ? `\n@${tg.tg_username}` : ""}\nДоступ закрыт${tg ? ", участник удалён из группы" : ""}`);
 }

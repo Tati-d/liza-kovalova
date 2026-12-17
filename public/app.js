@@ -1,4 +1,4 @@
-import { PROGRAMS, CURRENCY, findProgram } from "./programs.js";
+import { PROGRAMS, BUNDLES, CURRENCY, findProgram, findBundle } from "./programs.js";
 import { I18N } from "./i18n.js";
 
 const app = document.getElementById("app");
@@ -53,6 +53,43 @@ const supportUrl = () => `${WHATSAPP}?text=${encodeURIComponent(T().supportText)
 // Ссылка «записаться»: для WhatsApp сразу подставляем текст сообщения на языке сайта
 const contactUrl = (p, P) => (/wa\.me/.test(p.contact) && P.waText ? `${p.contact}?text=${encodeURIComponent(P.waText)}` : p.contact);
 
+// Акция: старая цена зачёркнута, новая крупно красным, бирка со скидкой в процентах
+const discount = (p) => Math.round((1 - p.price / p.oldPrice) * 100);
+const priceRow = (p) =>
+  `<div class="price-row"><s class="old">${money(p.oldPrice)}</s><span class="new">${money(p.price)}</span><span class="pill">−${discount(p)}%</span></div>`;
+
+// Блок акции над курсами: карточки наборов в стиле афиши — «курс + курс + курс = цена»
+const PERSON_ICON = `<svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="9" width="36" height="24" rx="3"/><circle cx="24" cy="18" r="4"/><path d="M16 30c1.5-4 4.5-6 8-6s6.5 2 8 6M18 39h12M24 33v6"/></svg>`;
+const RAYS = `<svg class="rays" viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 8l14 7M3 20h17M6 32l14-7"/></svg>`;
+function holidayHtml() {
+  const t = T();
+  const tile = (media, label) => `<span class="bi"><span class="bi-img">${media}</span><small>${esc(label)}</small></span>`;
+  const photo = (p) => `<img src="${esc(p.photo.src)}" alt="" loading="lazy" decoding="async" data-pos="${esc(p.photo.pos)}">`;
+  return `<section class="section holiday" id="holiday">
+    <div class="holiday-head" data-reveal><h2>${esc(t.saleTitle)}</h2><span class="sale-badge">SALE</span></div>
+    <p class="holiday-until" data-reveal data-d="1">${esc(t.saleUntil)}</p>
+    <div class="bundles">
+      ${BUNDLES.map((b, i) => {
+        const B = t.bundles[b.id];
+        // «Эффект модели (Осанка&спина)» → «Эффект модели»: подпись под плиткой короткая
+        const items = b.includes.map((id) => tile(photo(findProgram(id)), t.programs[id].title.replace(/\s*\(.*\)$/, "")));
+        if (b.personal) items.unshift(tile(`<span class="bi-icon">${PERSON_ICON}</span>`, t.personalLabel));
+        const [before, accent, after] = B.note;
+        return `<article class="bundle" data-reveal data-d="${i}">
+          <span class="bundle-sale">SALE</span>
+          <h3 class="bundle-title"><span>${esc(B.title)}</span></h3>
+          <span class="bundle-sub">${esc(B.sub)}</span>
+          <div class="bundle-sum">${items.join('<i class="plus">+</i>')}</div>
+          <i class="eq">=</i>
+          <div class="bundle-price">${RAYS}<span class="bp"><s>${money(b.oldPrice)}</s><b>${money(b.price)}</b><span class="pill">−${discount(b)}%</span></span>${RAYS}</div>
+          <p class="bundle-note">${esc(before)}${accent ? ` <em>${esc(accent)}</em>` : ""}${after ? ` ${esc(after)}` : ""}</p>
+          <button class="btn sm" data-buy="${b.id}">${esc(t.saleCta)}<span class="ic">${ARROW}</span></button>
+        </article>`;
+      }).join("")}
+    </div>
+  </section>`;
+}
+
 const aura = (id) => `<div class="aura" data-aura="${id || ""}"><i></i><i></i><i></i></div>`;
 
 // ---------- Страницы ----------
@@ -69,6 +106,8 @@ function homeView() {
     </div>
   </section>
 
+  ${BUNDLES.length ? holidayHtml() : ""}
+
   <section class="section" id="programs">
     <div class="minis">
       ${PROGRAMS.map((p, i) => {
@@ -80,10 +119,11 @@ function homeView() {
           <div class="mini-body">
             <a class="mini-title" href="/p/${p.id}" data-link><h3 data-vt="title-${p.id}">${esc(P.title)}</h3></a>
             <small>${esc(P.meta)}</small>
+            ${p.oldPrice ? priceRow(p) : ""}
             <div class="mini-row">
               ${p.contact
                 ? `<a class="btn sm" href="${esc(contactUrl(p, P))}" target="_blank" rel="noopener">${esc(t.bookWa)}</a>`
-                : `<button class="btn sm" data-buy="${p.id}">${esc(t.getAccess.replace("{price}", money(p.price)))}</button>`}
+                : `<button class="btn sm" data-buy="${p.id}">${esc(p.oldPrice ? t.saleCta : t.getAccess.replace("{price}", money(p.price)))}</button>`}
             </div>
           </div>
         </article>`;
@@ -141,7 +181,9 @@ function programView(p) {
   <div class="p-body">
     ${p.contact
       ? `<div class="buy-inline with-note" data-reveal><div><small>${esc(P.priceNote)}</small><span class="price">${price}</span></div>${cta}</div>`
-      : `<div class="buy-inline" data-reveal><div><small>${esc(t.access)}</small><span class="price">${price}</span></div>${cta}</div>`}
+      : p.oldPrice
+        ? `<div class="buy-inline sale" data-reveal><div><small><s class="old">${money(p.oldPrice)}</s><span class="pill">−${discount(p)}%</span></small><span class="price new">${price}</span></div>${cta}</div>`
+        : `<div class="buy-inline" data-reveal><div><small>${esc(t.access)}</small><span class="price">${price}</span></div>${cta}</div>`}
     ${mediaBlock(p)}
     ${p.contact ? "" : `<section>
       <h3 data-reveal>${esc(t.includedTitle)}</h3>
@@ -174,7 +216,9 @@ function programView(p) {
     ${!p.contact && inAppBrowser ? `<div class="hint" data-reveal>${esc(t.inApp)}</div>` : ""}
   </div>
   <div class="p-sticky away">
-    <div class="ps-text"><small>0${i + 1}${P.tag ? ` · ${esc(P.tag)}` : ""}</small><b>${esc(P.title)}</b></div>
+    <div class="ps-text"><small>${p.oldPrice
+      ? `<span class="pill">−${discount(p)}%</span><s>${money(p.oldPrice)}</s>`
+      : `0${i + 1}${P.tag ? ` · ${esc(P.tag)}` : ""}`}</small><b>${esc(P.title)}</b></div>
     ${p.contact
       ? `<a class="btn sm" href="${esc(contactUrl(p, P))}" target="_blank" rel="noopener">${esc(t.book)}</a>`
       : `<button class="btn sm" data-buy="${p.id}" aria-label="${esc(t.buyShort)} ${price}">${price}</button>`}
@@ -207,6 +251,7 @@ function successView(state) {
   if (state.kind === "demo") return doneCard(`${CHECK}<h1>${esc(t.demoTitle)}</h1><p>${esc(t.demoText)}</p>`);
   if (state.kind === "error") return doneCard(`<h1>${esc(t.errorTitle)}</h1><p>${esc(t.errorText)}</p>
     <a class="btn wide" href="${esc(supportUrl())}" target="_blank" rel="noopener">${esc(t.support)}<span class="ic">${ARROW}</span></a>`);
+  if (state.kind === "bundle") return bundleDone(state);
   const P = t.programs[state.program];
   if (state.kind === "expired") return doneCard(`<h1>${esc(t.expiredTitle)}</h1><p>${esc(t.expiredText)}</p>
     ${P ? `<a class="btn wide" href="/p/${state.program}" data-link>${esc(P.cta || t.buy)}<span class="ic">${ARROW}</span></a>` : ""}`);
@@ -216,6 +261,24 @@ function successView(state) {
     <h1>${esc(joined ? t.boundTitle : t.readyTitle)}</h1>
     <p>${esc(joined ? t.boundText : t.readyText)}</p>
     ${joined ? "" : `<a class="btn wide" href="${esc(state.link)}" rel="noopener noreferrer">${esc(t.openTg)}<span class="ic">${TG}</span></a>`}`);
+}
+
+// После оплаты набора: ссылка в канал на каждый курс и запись на индивидуальную тренировку
+function bundleDone(state) {
+  const t = T();
+  const B = t.bundles[state.bundle];
+  const status = { joined: t.joinedShort, expired: t.expiredTitle, revoked: t.revokedShort };
+  const rows = state.items.map((it) => `<li><b>${esc(t.programs[it.program]?.title || it.program)}</b>${it.status === "ready"
+    ? `<a class="btn sm" href="${esc(it.link)}" rel="noopener noreferrer">${esc(t.openTg)}<span class="ic">${TG}</span></a>`
+    : `<small>${esc(status[it.status] || "")}</small>`}</li>`).join("");
+  const wa = `${WHATSAPP}?text=${encodeURIComponent(t.personalWaText)}`;
+  return doneCard(`${CHECK}
+    ${B ? `<span class="tag">${esc(t.saleTitle)} ${esc(B.title)}</span>` : ""}
+    <h1>${esc(t.readyTitle)}</h1>
+    <p>${esc(t.bundleReadyText)}</p>
+    <ul class="done-list">${rows}</ul>
+    ${state.personal ? `<div class="done-personal"><b>${esc(t.personalTitle)}</b><p>${esc(t.personalText)}</p>
+      <a class="btn wide" href="${esc(wa)}" target="_blank" rel="noopener">${esc(t.personalWa)}<span class="ic">${ARROW}</span></a></div>` : ""}`);
 }
 
 // ---------- Оплата и доступ ----------
@@ -244,7 +307,9 @@ async function loadAccess() {
         await new Promise((r) => setTimeout(r, 2000));
         continue;
       }
-      successState = res.ok ? { kind: data.status, program: data.program, link: data.link } : { kind: "error" };
+      successState = !res.ok ? { kind: "error" }
+        : data.items ? { kind: "bundle", bundle: data.bundle, personal: data.personal, items: data.items }
+        : { kind: data.status, program: data.program, link: data.link };
     } catch {
       successState = { kind: "error" };
     }
@@ -436,5 +501,20 @@ const onScroll = () => bar.classList.toggle("solid", scrollY > 24);
 addEventListener("scroll", onScroll, { passive: true });
 onScroll();
 
+// Короткие ссылки на оплату наборов для соцсетей: /basic, /vip (?lang=uk — на украинском).
+// Страница открывается на карточке набора и сразу ведёт в Stripe. Адрес меняем на «/»,
+// чтобы кнопка «Назад» из Stripe не запускала оплату снова. Оплата создаётся только в браузере,
+// поэтому превью ссылки в Telegram или Instagram её не запускает.
+const shortBundle = findBundle(location.pathname.replace(/^\/+|\/+$/g, ""));
+if (shortBundle) {
+  const q = new URLSearchParams(location.search);
+  if (q.get("lang") === "uk" || q.get("lang") === "ru") { lang = q.get("lang"); store.set("lang", lang); }
+  history.replaceState(null, "", "/");
+}
 draw();
 if (location.pathname.startsWith("/success")) loadAccess();
+if (shortBundle) {
+  const btn = app.querySelector(`[data-buy="${shortBundle.id}"]`);
+  btn?.closest(".bundle")?.scrollIntoView({ block: "center", behavior: "instant" });
+  if (btn) buy(btn);
+}

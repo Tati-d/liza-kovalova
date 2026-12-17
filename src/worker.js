@@ -30,7 +30,7 @@ async function resend(request, env) {
   const out = [];
   for (const o of results) {
     const telegram = o.tg_user_id ? { id: o.tg_user_id, username: o.tg_username, name: o.tg_name } : null;
-    out.push({ order: o.id, program: o.program, telegram, ...(await inviteFor(env, o)) });
+    out.push({ order: o.id, program: o.program, bundle: o.bundle, telegram, ...(await inviteFor(env, o)) });
   }
   return json({ orders: out });
 }

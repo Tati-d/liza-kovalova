@@ -208,7 +208,7 @@ try {
   calls.length = 0;
   r = await post("/api/checkout", { program: "pilates" }, { origin: BASE });
   const pf = calls.find((c) => c.stripe === "create")?.form;
-  check("цена пилатеса 14,99 € с сервера", pf?.get("line_items[0][price_data][unit_amount]") === "1499", pf && Object.fromEntries(pf));
+  check("цена пилатеса по акции 9,99 € с сервера", pf?.get("line_items[0][price_data][unit_amount]") === "999", pf && Object.fromEntries(pf));
   const S2 = "cs_test_session2abcdefgh";
   r = await api(`/api/access?session_id=${S2}`);
   const inv2 = lastTg("createChatInviteLink")?.params;
@@ -230,6 +230,38 @@ try {
   clear();
   await joinVia(555, "https://t.me/+LINK" + linkN);
   check("вступление по ссылке истёкшего заказа → удаление", lastTg("banChatMember")?.params.user_id === 555);
+
+  // Набор Holiday Special VIP: одна оплата → ссылка в канал каждого курса
+  clear();
+  r = await post("/api/checkout", { program: "vip", lang: "ru" }, { origin: BASE });
+  const vf = calls.find((c) => c.stripe === "create")?.form;
+  check("цена набора VIP 49 € с сервера, в metadata — набор", vf?.get("line_items[0][price_data][unit_amount]") === "4900" && vf.get("metadata[program]") === "vip", vf && Object.fromEntries(vf));
+  check("название набора в Stripe", /Holiday Special VIP/.test(vf?.get("line_items[0][price_data][product_data][name]") || ""));
+  const S3 = "cs_test_session3abcdefgh";
+  clear();
+  r = await api(`/api/access?session_id=${S3}`);
+  check("набор → по персональной ссылке на каждый курс",
+    r.data.bundle === "vip" && r.data.personal === true && r.data.items?.map((i) => i.program).join() === "back,splits,pilates" &&
+    r.data.items.every((i) => i.status === "ready" && i.link) && new Set(r.data.items.map((i) => i.link)).size === 3, r);
+  const bundlePaid = calls.filter((c) => c.tg === "sendMessage" && /Новая оплата/.test(c.params.text));
+  check("одно уведомление «Новая оплата» на набор, с индивидуальной тренировкой",
+    bundlePaid.length === 2 && /VIP/.test(bundlePaid[0].params.text) && /индивидуальная тренировка/.test(bundlePaid[0].params.text) && /49,00 EUR/.test(bundlePaid[0].params.text), bundlePaid.map((c) => c.params.text));
+  const bundleLinks = r.data.items.map((i) => i.link);
+  r = await webhook({ id: "evt_vip", type: "checkout.session.completed", data: { object: sessions[S3] } });
+  r = await api(`/api/access?session_id=${S3}`);
+  check("повторное открытие и вебхук не создают новых ссылок", r.data.items?.map((i) => i.link).join() === bundleLinks.join(), r);
+  await joinVia(666, bundleLinks[0]);
+  r = await api(`/api/access?session_id=${S3}`);
+  check("вступил в один канал набора — остальные ссылки остаются", r.data.items?.[0].status === "joined" && r.data.items[1].link === bundleLinks[1], r);
+  r = await post("/api/admin/resend", { email: "buyer3@example.com" }, { "x-admin-key": SECRETS.ADMIN_KEY });
+  check("поддержка видит все курсы набора", r.data.orders?.length === 3 && r.data.orders.every((o) => o.bundle === "vip"), r);
+  clear();
+  r = await webhook({ id: "evt_vip_refund", type: "charge.refunded", data: { object: { refunded: true, payment_intent: "pi_test_3" } } });
+  const refundMsgs = calls.filter((c) => c.tg === "sendMessage" && /Возврат или спор/.test(c.params.text));
+  check("возврат набора: одно уведомление, участник удалён", refundMsgs.length === 2 && /VIP/.test(refundMsgs[0].params.text) && lastTg("banChatMember")?.params.user_id === 666, calls);
+  check("возврат набора: погашены ссылки всех курсов", calls.filter((c) => c.tg === "revokeChatInviteLink").length === 3, calls);
+  r = await api(`/api/access?session_id=${S3}`);
+  check("после возврата набора доступ закрыт", r.status === 403, r);
 
   // Страницы
   r = await api("/p/back");
