@@ -208,7 +208,7 @@ try {
   calls.length = 0;
   r = await post("/api/checkout", { program: "pilates" }, { origin: BASE });
   const pf = calls.find((c) => c.stripe === "create")?.form;
-  check("цена пилатеса по акции 9,99 € с сервера", pf?.get("line_items[0][price_data][unit_amount]") === "999", pf && Object.fromEntries(pf));
+  check("цена пилатеса 14,99 € с сервера", pf?.get("line_items[0][price_data][unit_amount]") === "1499", pf && Object.fromEntries(pf));
   const S2 = "cs_test_session2abcdefgh";
   r = await api(`/api/access?session_id=${S2}`);
   const inv2 = lastTg("createChatInviteLink")?.params;
