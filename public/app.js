@@ -271,7 +271,9 @@ function bundleDone(state) {
   const rows = state.items.map((it) => `<li><b>${esc(t.programs[it.program]?.title || it.program)}</b>${it.status === "ready"
     ? `<a class="btn sm" href="${esc(it.link)}" rel="noopener noreferrer">${esc(t.openTg)}<span class="ic">${TG}</span></a>`
     : `<small>${esc(status[it.status] || "")}</small>`}</li>`).join("");
-  const wa = `${WHATSAPP}?text=${encodeURIComponent(t.personalWaText)}`;
+  // Та же ссылка, что у кнопки на карточке «Персональные тренировки»: WhatsApp Лизы с её готовым текстом
+  const personal = PROGRAMS.find((p) => p.contact);
+  const wa = personal ? contactUrl(personal, t.programs[personal.id]) : WHATSAPP;
   return doneCard(`${CHECK}
     ${B ? `<span class="tag">${esc(t.saleTitle)} ${esc(B.title)}</span>` : ""}
     <h1>${esc(t.readyTitle)}</h1>
