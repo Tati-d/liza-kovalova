@@ -129,10 +129,11 @@ svg { display: block; }
 /* Фото Лизы на телефоне: начинается сразу под шапкой, сверху срезан пустой серый фон,
    снизу обрезано по высоте экрана и растворяется узкой полоской */
 .hero.has-photo { padding-top: 0; }
-/* Высота фото — по экрану: под ним на первом экране должны поместиться Holiday Special и первый набор */
+/* Высота фото — по экрану: под ним на первом экране должны поместиться Holiday Special и первый набор,
+   на высоких экранах — оба набора */
 .hero-photo {
   position: relative; margin: 0 calc(-1 * var(--gutter)); overflow: hidden; height: 92vw;
-  height: clamp(84vw, 100svh - 300px, 118vw);
+  height: clamp(84vw, 100svh - 300px, 96vw);
   -webkit-mask-image: linear-gradient(180deg, #000 86%, rgba(0, 0, 0, 0.5) 94%, transparent 100%);
   mask-image: linear-gradient(180deg, #000 86%, rgba(0, 0, 0, 0.5) 94%, transparent 100%);
 }
@@ -434,6 +435,8 @@ svg { display: block; }
 .bundle-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .bundle-top h3 { margin: 0; font-family: var(--serif); font-weight: 400; font-size: 28px; line-height: 1; letter-spacing: -0.01em; }
 .sale-badge { padding: 4px 9px; border-radius: 7px; background: var(--red); color: #fff; font-size: 11px; font-weight: 800; letter-spacing: 0.12em; line-height: 1.2; }
+/* На курсах бирка справа от названия: вторая строка длинного названия идёт под ней */
+.mini-title .sale-badge { float: right; margin: 1px 0 2px 8px; }
 .bundle small { line-height: 1.35; }
 .price-row { display: flex; align-items: baseline; gap: 8px; }
 .price-row s { font-size: 14px; color: var(--muted); }

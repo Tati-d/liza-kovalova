@@ -109,7 +109,7 @@ function homeView() {
             ${p.photo ? `<img src="${esc(p.photo.src)}" alt="" loading="lazy" decoding="async" data-pos="${esc(p.photo.pos)}">` : aura(p.id)}
           </a>
           <div class="mini-body">
-            <a class="mini-title" href="/p/${p.id}" data-link><h3 data-vt="title-${p.id}">${esc(P.title)}</h3></a>
+            <a class="mini-title" href="/p/${p.id}" data-link>${p.oldPrice ? '<span class="sale-badge">SALE</span>' : ""}<h3 data-vt="title-${p.id}">${esc(P.title)}</h3></a>
             <small>${esc(P.meta)}</small>
             ${p.oldPrice ? priceRow(p) : ""}
             <div class="mini-row">
