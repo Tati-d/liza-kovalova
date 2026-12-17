@@ -53,8 +53,11 @@ const supportUrl = () => `${WHATSAPP}?text=${encodeURIComponent(T().supportText)
 // Ссылка «записаться»: для WhatsApp сразу подставляем текст сообщения на языке сайта
 const contactUrl = (p, P) => (/wa\.me/.test(p.contact) && P.waText ? `${p.contact}?text=${encodeURIComponent(P.waText)}` : p.contact);
 
+// Акция: старая цена зачёркнута, рядом новая и скидка в процентах
+const priceRow = (p) =>
+  `<div class="price-row"><s>${money(p.oldPrice)}</s><b>${money(p.price)}</b><span class="pill">−${Math.round((1 - p.price / p.oldPrice) * 100)}%</span></div>`;
+
 // Блок акции над курсами: наборы — такие же карточки в линию, как курсы; слева — фото всего, что входит
-const discount = (b) => Math.round((1 - b.price / b.oldPrice) * 100);
 function holidayHtml() {
   const t = T();
   return `<section class="section holiday" id="holiday">
@@ -70,7 +73,7 @@ function holidayHtml() {
           <div class="mini-body">
             <div class="bundle-top"><h3>${esc(B.title)}</h3><span class="sale-badge">SALE</span></div>
             <small>${esc(B.sub)}${b.personal ? `<br>+ ${esc(t.personalLabel)}` : ""}</small>
-            <div class="price-row"><s>${money(b.oldPrice)}</s><b>${money(b.price)}</b><span class="pill">−${discount(b)}%</span></div>
+            ${priceRow(b)}
             <div class="mini-row"><button class="btn sm" data-buy="${b.id}">${esc(t.saleCta)}</button></div>
           </div>
         </article>`;
@@ -108,10 +111,11 @@ function homeView() {
           <div class="mini-body">
             <a class="mini-title" href="/p/${p.id}" data-link><h3 data-vt="title-${p.id}">${esc(P.title)}</h3></a>
             <small>${esc(P.meta)}</small>
+            ${p.oldPrice ? priceRow(p) : ""}
             <div class="mini-row">
               ${p.contact
                 ? `<a class="btn sm" href="${esc(contactUrl(p, P))}" target="_blank" rel="noopener">${esc(t.bookWa)}</a>`
-                : `<button class="btn sm" data-buy="${p.id}">${esc(t.getAccess.replace("{price}", money(p.price)))}</button>`}
+                : `<button class="btn sm" data-buy="${p.id}">${esc(p.oldPrice ? t.saleCta : t.getAccess.replace("{price}", money(p.price)))}</button>`}
             </div>
           </div>
         </article>`;

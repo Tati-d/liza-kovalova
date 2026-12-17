@@ -11,15 +11,15 @@
 export const CURRENCY = "eur";
 
 export const PROGRAMS = [
-  { id: "back",    price: 999,  accessDays: 30,   aura: ["#e9c9b8", "#a8705c", "#f4e6dc"],
+  { id: "back",    price: 999,  oldPrice: 3999, accessDays: 30,   aura: ["#e9c9b8", "#a8705c", "#f4e6dc"],
     photo: { src: "/media/back.jpg", pos: "40% 50%" },
     media: { type: "video", src: "/media/back.mp4", poster: "/media/back-poster.jpg", sound: true },
     reviews: 9 },
-  { id: "splits",  price: 999,  accessDays: 30,   aura: ["#e8c6cf", "#94505f", "#f5e4e8"],
+  { id: "splits",  price: 999,  oldPrice: 3999, accessDays: 30,   aura: ["#e8c6cf", "#94505f", "#f5e4e8"],
     photo: { src: "/media/splits.jpg", pos: "46% 50%" },
     media: { type: "video", src: "/media/splits.mp4", poster: "/media/splits-poster.jpg", sound: true },
     reviews: 6 },
-  { id: "pilates", price: 1499, accessDays: 30,   aura: ["#d6ddd2", "#6f8a72", "#ebefe7"],
+  { id: "pilates", price: 1499, oldPrice: 3999, accessDays: 30,   aura: ["#d6ddd2", "#6f8a72", "#ebefe7"],
     photo: { src: "/media/pilates.jpg", pos: "44% 50%" },
     media: { type: "video", src: "/media/pilates.mp4", poster: "/media/pilates-poster.jpg", sound: true },
     reviews: 4, reviewsNote: true },
@@ -31,7 +31,8 @@ export const PROGRAMS = [
 // Наборы акции Holiday Special: одна оплата открывает доступ ко всем курсам из includes
 // (по заказу на каждый курс, срок — accessDays каждого курса). personal: true — в набор входит
 // индивидуальная тренировка: после оплаты покупатель пишет Лизе в WhatsApp (срок personalDays).
-// oldPrice — зачёркнутая цена (только для показа). Чтобы закончить акцию, оставьте BUNDLES пустым.
+// oldPrice — зачёркнутая цена на карточке (только для показа).
+// Чтобы закончить акцию, оставьте BUNDLES пустым и уберите oldPrice у курсов.
 export const BUNDLES = [
   { id: "basic", price: 1900, oldPrice: 12000, includes: ["back", "splits", "pilates"] },
   { id: "vip",   price: 4900, oldPrice: 17000, includes: ["back", "splits", "pilates"], personal: true, personalDays: 30 }

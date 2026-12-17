@@ -439,7 +439,13 @@ svg { display: block; }
 .price-row s { font-size: 14px; color: var(--muted); }
 .price-row b { font-size: 22px; font-weight: 700; line-height: 1.1; letter-spacing: -0.01em; color: var(--red); }
 .pill { align-self: center; padding: 3px 8px; border-radius: 999px; background: rgba(168, 19, 31, 0.1); color: var(--red); font-size: 12px; font-weight: 800; line-height: 1.2; }
-.bundle .mini-row { padding-top: 2px; }
+.price-row + .mini-row { padding-top: 2px; }
+@media (max-width: 350px) {
+  .price-row { gap: 5px; }
+  .price-row s { font-size: 12px; }
+  .price-row b { font-size: 18px; }
+  .pill { padding: 2px 5px; font-size: 11px; }
+}
 
 /* ---------- Страница после оплаты ---------- */
 .done-list { list-style: none; margin: 0 0 18px; padding: 0; display: grid; gap: 10px; text-align: left; }
