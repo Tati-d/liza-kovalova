@@ -40,10 +40,11 @@
 
 ## Хостинг
 Аккаунт Cloudflare клиента Elastica2024 (`account_id` в `wrangler.jsonc`), домены lizakovalova.com и www.lizakovalova.com — Custom Domains Worker'а.
-Деплой — автоматически из GitHub при каждом обновлении `main` (`.github/workflows/deploy.yml`: `npm test`, затем миграции D1 и публикация)
-или вручную: Actions → Deploy → Run workflow. Нужен секрет репозитория `CLOUDFLARE_API_TOKEN` — токен Cloudflare
-по шаблону «Edit Cloudflare Workers» с правом Account → D1 → Edit. Секреты сайта (Stripe, бот) хранятся в Cloudflare, в GitHub их не кладём.
+Деплой — автоматически через Cloudflare Workers Builds: репозиторий `Tati-d/liza-kovalova` подключён к Worker'у
+(Settings → Builds), каждый push в `main` запускает `npm run deploy` (миграции D1 и публикация). Ход сборки — вкладка Deployments в Cloudflare.
+Превью-сборки для других веток выключены. Токены в GitHub не нужны; секреты сайта (Stripe, бот) хранятся только в Cloudflare.
 Запасной путь — `npm run deploy` с компьютера участника аккаунта (dyachektana@gmail.com, роль Administrator).
+Перед пушем в `main` — `npm test`.
 
 ## Ссылки для соцсетей
 `https://lizakovalova.com/p/back?utm_source=instagram&utm_campaign=stories` — сразу на программу; utm-метки попадают в metadata платежа в Stripe.
