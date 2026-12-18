@@ -68,7 +68,7 @@ export async function createCheckout(request, env) {
     }],
     billing_address_collection: "auto",
     success_url: `${env.APP_URL}/success?session_id={CHECKOUT_SESSION_ID}`,
-    cancel_url: bundle ? `${env.APP_URL}/#holiday` : `${env.APP_URL}/p/${program.id}`,
+    cancel_url: bundle ? `${env.APP_URL}/${program.id}` : `${env.APP_URL}/p/${program.id}`,
     metadata,
     payment_intent_data: { metadata }
   });

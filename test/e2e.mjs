@@ -235,7 +235,7 @@ try {
   clear();
   r = await post("/api/checkout", { program: "vip", lang: "ru" }, { origin: BASE });
   const vf = calls.find((c) => c.stripe === "create")?.form;
-  check("цена набора VIP 49 € с сервера, в metadata — набор", vf?.get("line_items[0][price_data][unit_amount]") === "4900" && vf.get("metadata[program]") === "vip", vf && Object.fromEntries(vf));
+  check("цена набора VIP 49 € с сервера, в metadata — набор", vf?.get("line_items[0][price_data][unit_amount]") === "4900" && vf.get("metadata[program]") === "vip" && vf.get("cancel_url").endsWith("/vip"), vf && Object.fromEntries(vf));
   check("название набора в Stripe", /Holiday Special VIP/.test(vf?.get("line_items[0][price_data][product_data][name]") || ""));
   const S3 = "cs_test_session3abcdefgh";
   clear();
@@ -264,6 +264,8 @@ try {
   check("после возврата набора доступ закрыт", r.status === 403, r);
 
   // Страницы
+  r = await api("/vip");
+  check("/vip отдаёт превью с названием набора", typeof r.data === "string" && r.data.includes("<title>Holiday Special VIP — Liza Kovalova</title>") && r.data.includes(`${BASE}/vip`), typeof r.data === "string" ? r.data.slice(0, 400) : r);
   r = await api("/p/back");
   check("/p/back отдаёт превью с названием программы", typeof r.data === "string" && r.data.includes("<title>Эффект модели (Осанка&amp;спина) — Liza Kovalova</title>"));
   r = await api("/success");

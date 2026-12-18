@@ -57,7 +57,11 @@ const contactUrl = (p, P) => (/wa\.me/.test(p.contact) && P.waText ? `${p.contac
 const priceRow = (p) =>
   `<div class="price-row"><s>${money(p.oldPrice)}</s><b>${money(p.price)}</b><span class="pill">−${Math.round((1 - p.price / p.oldPrice) * 100)}%</span></div>`;
 
-// Блок акции над курсами: наборы — такие же карточки в линию, как курсы; слева — фото всего, что входит
+// Названия курсов набора одной строкой: «Эффект модели, Шпагат — это легко, Базовый пилатес»
+const bundleNames = (b) => b.includes.map((id) => T().programs[id].title.replace(/\s*\(.*\)$/, "").replace(/!$/, "")).join(", ");
+
+// Блок акции над курсами: наборы — такие же карточки в линию, как курсы; слева — фото всего, что входит.
+// Кнопка сразу ведёт в оплату, нажатие на карточку — на страницу набора (/basic, /vip)
 function holidayHtml() {
   const t = T();
   return `<section class="section holiday" id="holiday">
@@ -66,13 +70,13 @@ function holidayHtml() {
       ${BUNDLES.map((b, i) => {
         const B = t.bundles[b.id];
         const photos = [...b.includes, ...(b.personal ? ["personal"] : [])].map((id) => findProgram(id).photo);
-        return `<article class="mini bundle" data-reveal data-d="${i}">
-          <div class="mini-art bundle-art${photos.length > 3 ? " grid" : ""}">
+        return `<article class="mini bundle" data-href="/${b.id}" data-reveal data-d="${i}">
+          <a class="mini-art bundle-art${photos.length > 3 ? " grid" : ""}" href="/${b.id}" data-link aria-label="${esc(B.title)}">
             ${photos.map((p) => `<span><img src="${esc(p.src)}" alt="" decoding="async" data-pos="${esc(p.pos)}"></span>`).join("")}
-          </div>
+          </a>
           <div class="mini-body">
-            <div class="bundle-top"><h3>${esc(B.title)}</h3><span class="sale-badge">SALE</span></div>
-            <small>${esc(B.sub)}${b.personal ? `<br>+ ${esc(t.personalLabel)}` : ""}</small>
+            <a class="mini-title" href="/${b.id}" data-link><span class="sale-badge">SALE</span><h3>${esc(B.title)}</h3></a>
+            <small><b>${esc(B.sub)}</b><br>${esc(bundleNames(b))} · ${esc(B.meta)}</small>
             ${priceRow(b)}
             <div class="mini-row"><button class="btn sm" data-buy="${b.id}">${esc(t.saleCta)}</button></div>
           </div>
@@ -160,10 +164,12 @@ function programView(p) {
     ? `<a class="btn" href="${esc(contactUrl(p, P))}" target="_blank" rel="noopener">${esc(P.cta)}<span class="ic">${ARROW}</span></a>`
     : `<button class="btn" data-buy="${p.id}">${esc(P.cta || t.buy)}<span class="ic">${ARROW}</span></button>`;
   const price = money(p.price || p.listPrice);
+  // Пришли со страницы набора (/p/back?from=basic) — кнопка «Назад» ведёт обратно на набор, а не на главную
+  const from = findBundle(new URLSearchParams(location.search).get("from"));
   return `
   <section class="p-hero" data-vt="cover-${p.id}">
     ${aura(p.id)}
-    <a class="back" href="/" data-link>${BACK}${esc(t.back)}</a>
+    <a class="back" href="${from ? `/${from.id}` : "/"}" data-link>${BACK}${esc(from ? t.backToBundle : t.back)}</a>
     <div class="p-hero-in">
       <span class="kicker">0${i + 1}${P.tag ? ` · ${esc(P.tag)}` : ""}</span>
       <h1 data-vt="title-${p.id}">${esc(P.title)}</h1>
@@ -210,6 +216,60 @@ function programView(p) {
     ${p.contact
       ? `<a class="btn sm" href="${esc(contactUrl(p, P))}" target="_blank" rel="noopener">${esc(t.book)}</a>`
       : `<button class="btn sm" data-buy="${p.id}" aria-label="${esc(t.buyShort)} ${price}">${price}</button>`}
+  </div>
+  ${footer()}`;
+}
+
+// Страница набора (/basic, /vip): описание набора, оплата и карточки курсов, которые в него входят —
+// каждая ведёт на страницу своего курса. В VIP ещё карточка индивидуальной тренировки (без ссылки:
+// время выбирают в WhatsApp после оплаты)
+function bundleView(b) {
+  const t = T();
+  const B = t.bundles[b.id];
+  const price = money(b.price);
+  const off = `−${Math.round((1 - b.price / b.oldPrice) * 100)}%`;
+  const photo = (p) => `<img src="${esc(p.photo.src)}" alt="" loading="lazy" decoding="async" data-pos="${esc(p.photo.pos)}">`;
+  const courses = b.includes.map(findProgram).map((p, i) => {
+    const P = t.programs[p.id];
+    return `<article class="mini" data-href="/p/${p.id}?from=${b.id}" data-reveal data-d="${i}">
+      <a class="mini-art" href="/p/${p.id}?from=${b.id}" data-link aria-label="${esc(P.title)}">${photo(p)}</a>
+      <div class="mini-body">
+        <a class="mini-title" href="/p/${p.id}?from=${b.id}" data-link><h3>${esc(P.title)}</h3></a>
+        <small>${esc(P.meta)}</small>
+        <div class="mini-row"><a class="btn sm" href="/p/${p.id}?from=${b.id}" data-link>${esc(t.more)}</a></div>
+      </div>
+    </article>`;
+  });
+  if (b.personal) courses.push(`<article class="mini b-personal" data-reveal data-d="${courses.length}">
+      <span class="mini-art">${photo(findProgram("personal"))}</span>
+      <div class="mini-body"><h3>${esc(t.personalTitle)}</h3><small>${esc(t.bundlePersonalNote)}</small></div>
+    </article>`);
+  return `
+  <section class="p-hero">
+    ${aura(b.includes[0])}
+    <a class="back" href="/" data-link>${BACK}${esc(t.back)}</a>
+    <div class="p-hero-in">
+      <span class="kicker">${esc(t.saleTitle)} · ${esc(t.saleUntil)}</span>
+      <h1>${esc(B.title)}</h1>
+      <p class="short" data-reveal data-d="2"><b>${esc(B.sub)}</b><br>${esc(B.desc)}</p>
+    </div>
+  </section>
+  <div class="p-body">
+    <div class="buy-inline sale" data-reveal><div><small><s>${money(b.oldPrice)}</s><span class="pill">${off}</span></small><span class="price">${price}</span></div>
+      <button class="btn" data-buy="${b.id}">${esc(t.saleCta)}<span class="ic">${ARROW}</span></button></div>
+    <section>
+      <h3 data-reveal>${esc(t.bundleIncluded)}</h3>
+      <div class="minis">${courses.join("")}</div>
+    </section>
+    <section>
+      <h3 data-reveal>${esc(t.howTitle)}</h3>
+      ${stepsHtml(b.personal ? [...t.bundleHow, t.bundleHowPersonal] : t.bundleHow, true)}
+    </section>
+    ${inAppBrowser ? `<div class="hint" data-reveal>${esc(t.inApp)}</div>` : ""}
+  </div>
+  <div class="p-sticky away">
+    <div class="ps-text"><small>${esc(t.saleTitle)} · ${off}</small><b>${esc(B.title)}</b></div>
+    <button class="btn sm" data-buy="${b.id}" aria-label="${esc(t.buyShort)} ${price}">${price}</button>
   </div>
   ${footer()}`;
 }
@@ -342,6 +402,8 @@ function currentView() {
   const m = path.match(/^\/p\/([a-z]+)$/);
   const p = m && findProgram(m[1]);
   if (p) return { html: programView(p), title: `${T().programs[p.id].title} — Liza Kovalova` };
+  const b = findBundle(path.slice(1));
+  if (b) return { html: bundleView(b), title: `${T().saleTitle} ${T().bundles[b.id].title} — Liza Kovalova` };
   if (path === "/success") return { html: successView(successState), title: "Liza Kovalova" };
   return { html: homeView(), title: "Liza Kovalova" };
 }
@@ -475,7 +537,7 @@ document.addEventListener("click", (e) => {
     e.preventDefault();
     navigate(link.getAttribute("href"));
   }
-  // Вся карточка курса кликабельна. Клик по кнопке или ссылке внутри неё обрабатывает только сама кнопка
+  // Вся карточка курса или набора кликабельна. Клик по кнопке или ссылке внутри неё обрабатывает только сама кнопка
   // (покупка, WhatsApp) — переход на страницу курса не вызывается.
   const card = e.target.closest(".mini[data-href]");
   if (card && !e.target.closest("a, button") && !getSelection().toString()) navigate(card.dataset.href);
@@ -491,20 +553,8 @@ const onScroll = () => bar.classList.toggle("solid", scrollY > 24);
 addEventListener("scroll", onScroll, { passive: true });
 onScroll();
 
-// Короткие ссылки на оплату наборов для соцсетей: /basic, /vip (?lang=uk — на украинском).
-// Страница открывается на карточке набора и сразу ведёт в Stripe. Адрес меняем на «/»,
-// чтобы кнопка «Назад» из Stripe не запускала оплату снова. Оплата создаётся только в браузере,
-// поэтому превью ссылки в Telegram или Instagram её не запускает.
-const shortBundle = findBundle(location.pathname.replace(/^\/+|\/+$/g, ""));
-if (shortBundle) {
-  const q = new URLSearchParams(location.search);
-  if (q.get("lang") === "uk" || q.get("lang") === "ru") { lang = q.get("lang"); store.set("lang", lang); }
-  history.replaceState(null, "", "/");
-}
+// Ссылки для соцсетей: /basic и /vip открывают страницу набора, ?lang=uk или ?lang=ru задаёт язык
+const langParam = new URLSearchParams(location.search).get("lang");
+if (langParam === "uk" || langParam === "ru") { lang = langParam; store.set("lang", lang); }
 draw();
 if (location.pathname.startsWith("/success")) loadAccess();
-if (shortBundle) {
-  const btn = app.querySelector(`[data-buy="${shortBundle.id}"]`);
-  btn?.closest(".bundle")?.scrollIntoView({ block: "center", behavior: "instant" });
-  if (btn) buy(btn);
-}

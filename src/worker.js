@@ -1,25 +1,32 @@
-import { findProgram } from "../public/programs.js";
+import { findProgram, findBundle } from "../public/programs.js";
 import { I18N } from "../public/i18n.js";
 import { createCheckout, getAccess, stripeWebhook } from "./stripe.js";
 import { telegramWebhook, setupTelegram, inviteFor, expireAccess, notifyAdmins } from "./telegram.js";
 import { json, safeEqual } from "./util.js";
 
-// Ссылка вида /p/back для сторис и шапки профиля: подставляем заголовок и описание программы
-// в мета-теги, чтобы превью в Telegram/Instagram показывало нужную программу.
-async function programPage(request, env, id) {
-  const program = findProgram(id);
+// Ссылки для сторис и шапки профиля: /p/back — курс, /basic и /vip — набор акции. Подставляем заголовок
+// и описание в мета-теги, чтобы превью в Telegram/Instagram показывало нужный курс или набор.
+async function offerPage(request, env, path, pageTitle, description) {
   const res = await env.ASSETS.fetch(new URL("/index.html", request.url));
-  if (!program) return res;
-  const P = I18N.ru.programs[program.id];
-  const pageTitle = `${P.title} — Liza Kovalova`;
+  if (!pageTitle) return res;
   const set = (value) => ({ element: (el) => el.setAttribute("content", value) });
   return new HTMLRewriter()
     .on("title", { element: (el) => el.setInnerContent(pageTitle) })
     .on('meta[property="og:title"]', set(pageTitle))
-    .on('meta[name="description"]', set(P.short))
-    .on('meta[property="og:description"]', set(P.short))
-    .on('meta[property="og:url"]', set(`${env.APP_URL}/p/${program.id}`))
+    .on('meta[name="description"]', set(description))
+    .on('meta[property="og:description"]', set(description))
+    .on('meta[property="og:url"]', set(`${env.APP_URL}${path}`))
     .transform(res);
+}
+function programPage(request, env, id) {
+  const program = findProgram(id);
+  const P = program && I18N.ru.programs[program.id];
+  return offerPage(request, env, `/p/${id}`, P && `${P.title} — Liza Kovalova`, P?.short);
+}
+function bundlePage(request, env, bundle) {
+  const T = I18N.ru, B = T.bundles[bundle.id];
+  const names = bundle.includes.map((id) => T.programs[id].title).join(", ");
+  return offerPage(request, env, `/${bundle.id}`, `${T.saleTitle} ${B.title} — Liza Kovalova`, `${B.sub}: ${names}. ${T.saleUntil}.`);
 }
 
 // Поддержка: покупатель потерял страницу после оплаты → по email из чека Stripe выдаём ссылку заново
@@ -58,6 +65,8 @@ async function route(request, env) {
   }
   const m = pathname.match(/^\/p\/([a-z]+)\/?$/);
   if (m && method === "GET") return programPage(request, env, m[1]);
+  const bundle = findBundle(pathname.replace(/^\/|\/$/g, ""));
+  if (bundle && method === "GET") return bundlePage(request, env, bundle);
   if (pathname.startsWith("/api/") || pathname.startsWith("/tg/")) return json({ error: "not_found" }, 404);
   return env.ASSETS.fetch(request);
 }
